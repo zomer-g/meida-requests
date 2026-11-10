@@ -984,7 +984,7 @@ const ACCESS_ACTIONS = {
   admin_users: 'ניהול משתמשים', admin_groups: 'ניהול קבוצות', admin_import: 'ייבוא משתמשים', admin_view_edit_log: 'צפייה ביומן העריכות',
   admin_view_access_log: 'צפייה ביומן הגישה', admin_other: 'ניהול', team_students: 'ניהול סטודנטים (מנהל/ת)', team_import: 'ייבוא סטודנטים (מנהל/ת)', other: 'אחר',
 };
-const DENY_REASONS = { no_access: 'אין לו/ה גישה לפורטל', admin_only: 'עמוד לאדמין בלבד', outside_board: 'בקשה מחוץ ללוח שלו/ה', forbidden: 'אין הרשאה', not_signed_in: 'לא מחובר/ת', managers_only: 'עמוד למנהלים בלבד', other_group: 'משתמש/ת מקבוצה אחרת' };
+const DENY_REASONS = { no_access: 'אין לו/ה גישה לפורטל', admin_only: 'עמוד לאדמין בלבד', outside_board: 'בקשה מחוץ ללוח שלו/ה', forbidden: 'אין הרשאה', not_signed_in: 'לא מחובר/ת', managers_only: 'עמוד למנהלים בלבד', other_group: 'משתמש/ת מקבוצה אחרת', rate_limited: 'יותר מדי פניות בזמן קצר', upload_busy: 'העלאת קבצים תפוסה' };
 
 function uaShort(ua) {
   if (!ua) return '';

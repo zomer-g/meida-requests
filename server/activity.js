@@ -6,7 +6,8 @@
 
 import express from 'express';
 import { Readable } from 'node:stream';
-import { sf, sfFetch, isId, soqlString, SalesforceError } from './salesforce.js';
+import { sf, sfFetch, sfInsertBinary, isId, soqlString, SalesforceError } from './salesforce.js';
+import { contentMatches, SNIFF_BYTES } from './filetype.js';
 import { requireUser, sameOrigin } from './auth.js';
 import { loadCase } from './routes.js';
 import { audit } from './db.js';
@@ -85,15 +86,16 @@ activity.get('/requests/:id/activity', requireUser, wrap(async (req, res) => {
 
 const multipart = express.raw({ type: 'multipart/form-data', limit: MAX_FILES * MAX_FILE_BYTES + 200 * 1024 });
 
-// Each upload holds its files in memory a few times over, so allow one at a time per user and a
-// few overall; the rest are asked to retry instead of growing memory.
-const MAX_UPLOADS = 3;
+// An upload briefly holds its body twice (the raw request, then the parsed files), up to ~100 MB,
+// so allow one at a time per user and two overall; the rest are asked to retry instead of growing memory.
+const MAX_UPLOADS = 2;
 const uploading = new Set();
 function uploadSlot(req, res, next) {
   const key = req.user?.email;
   if (!key) return next();
-  if (uploading.has(key)) return res.status(429).json({ error: 'העלאה קודמת שלך עדיין בתהליך; נסו שוב בעוד רגע' });
-  if (uploading.size >= MAX_UPLOADS) return res.status(429).json({ error: 'השרת מעלה כרגע קבצים אחרים; נסו שוב בעוד רגע' });
+  const busy = (error) => { res.locals.denyReason = 'upload_busy'; return res.status(429).json({ error }); };
+  if (uploading.has(key)) return busy('העלאה קודמת שלך עדיין בתהליך; נסו שוב בעוד רגע');
+  if (uploading.size >= MAX_UPLOADS) return busy('השרת מעלה כרגע קבצים אחרים; נסו שוב בעוד רגע');
   uploading.add(key);
   res.on('close', () => uploading.delete(key));
   next();
@@ -109,6 +111,7 @@ activity.post('/requests/:id/activity', sameOrigin, requireUser, uploadSlot, mul
   } catch {
     return res.status(400).json({ error: 'הטופס לא תקין' });
   }
+  req.body = null; // the parsed files hold their own copy; let the raw request body go now
   const text = String(form.get('text') || '').replace(/\r\n/g, '\n').trim();
   const files = form.getAll('files').filter((f) => typeof f === 'object' && f.size > 0);
   if (!text && !files.length) return res.status(400).json({ error: 'יש לכתוב עדכון או לצרף קובץ' });
@@ -119,6 +122,9 @@ activity.post('/requests/:id/activity', sameOrigin, requireUser, uploadSlot, mul
     const name = cleanFilename(f.name);
     if (!name || !EXTENSIONS.has(extOf(name))) return res.status(400).json({ error: `סוג הקובץ לא נתמך: ${oneLine(f.name) || '(ללא שם)'}` });
     if (f.size > MAX_FILE_BYTES) return res.status(400).json({ error: `הקובץ ${name} גדול מ-10MB` });
+    if (!contentMatches(extOf(name), new Uint8Array(await f.slice(0, SNIFF_BYTES).arrayBuffer()))) {
+      return res.status(400).json({ error: `תוכן הקובץ ${name} לא מתאים לסוג שלו (.${extOf(name)}). אם הקובץ תקין, שמרו אותו מחדש בפורמט הנכון ונסו שוב.` });
+    }
     uploads.push({ name, file: f });
   }
 
@@ -143,17 +149,12 @@ activity.post('/requests/:id/activity', sameOrigin, requireUser, uploadSlot, mul
   const failed = [];
   for (const u of uploads) {
     try {
-      const data = Buffer.from(await u.file.arrayBuffer()).toString('base64');
-      const cv = await sf('/sobjects/ContentVersion', {
-        method: 'POST',
-        body: {
-          Title: u.name.replace(/\.[^.]+$/, ''),
-          PathOnClient: u.name,
-          VersionData: data,
-          FirstPublishLocationId: record.Id,
-          Description: `הועלה ע״י ${name} <${email}> דרך הפורטל`,
-        },
-      });
+      const cv = await sfInsertBinary('ContentVersion', 'VersionData', {
+        Title: u.name.replace(/\.[^.]+$/, ''),
+        PathOnClient: u.name,
+        FirstPublishLocationId: record.Id,
+        Description: `הועלה ע״י ${name} <${email}> דרך הפורטל`,
+      }, u.file);
       const doc = await sf(`/sobjects/ContentVersion/${cv.id}?fields=ContentDocumentId`);
       await sf('/sobjects/ContentDocumentLink', { method: 'POST', body: { LinkedEntityId: task.id, ContentDocumentId: doc.ContentDocumentId, ShareType: 'V' } });
       saved.push(u.name);

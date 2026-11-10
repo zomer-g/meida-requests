@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { findUser } from './db.js';
+import { limited } from './ratelimit.js';
 
 const ISSUER = 'https://auth.xhostd.com';
 const JWKS = createRemoteJWKSet(new URL('https://auth.xhostd.com/xhost-auth/jwks'));
@@ -44,6 +45,11 @@ async function identity(req) {
   if (!allowedHosts.has(host)) return null;
   try {
     const { payload } = await jwtVerify(token, JWKS, { issuer: ISSUER, audience: host, algorithms: ['RS256'] });
+    // Access is granted by email, so the email must be one the person proved they own. xhostd signs
+    // in with Google only and its token has no email_verified claim today (claims_supported in
+    // auth.xhostd.com/.well-known/openid-configuration); if it is ever added, a false value is refused.
+    if (payload.email_verified === false || payload.email_verified === 'false') return null;
+    if (!payload.email || !payload.sub) return null;
     return {
       sub: payload.sub,
       email: String(payload.email || '').toLowerCase(),
@@ -63,6 +69,12 @@ export async function requireUser(req, res, next) {
     const who = await identity(req);
     if (!who) return res.status(401).json({ error: 'not_signed_in', login_url: '/xhost-auth/login?return_to=/' });
     req.identity = who; // lets the access log attribute denied requests too
+    const wait = limited(who.email);
+    if (wait) {
+      res.locals.denyReason = 'rate_limited';
+      res.set('Retry-After', String(wait));
+      return res.status(429).json({ error: `יותר מדי פניות בזמן קצר. נסו שוב בעוד ${wait} שניות.` });
+    }
     const row = await findUser(who.email);
     const isEnvAdmin = adminEmails.has(who.email);
     if (!row && !isEnvAdmin) {

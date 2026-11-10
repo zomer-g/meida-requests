@@ -33,6 +33,11 @@ and view, create and update FOI requests (Salesforce Cases, record type `בקש�
 - Help pages per role at `#/help` (`public/help.js`); privacy policy at `/privacy`, accessibility statement at
   `/accessibility` (WCAG 2.1 AA / IS 5568, audit in `docs/accessibility-audit.md`).
 
-Env: `SF_LOGIN_URL`, `SF_CLIENT_ID`, `SF_CLIENT_SECRET`, `ADMIN_EMAILS`, `NODE_ENV=production`, optional `ACCESS_LOG_RETENTION_DAYS`.
+- Limits: each user may make `RATE_LIMIT_PER_MINUTE` (default 120) API calls a minute and `RATE_LIMIT_PER_HOUR` (default 1500)
+  an hour (`server/ratelimit.js`), so one client cannot spend the org's daily Salesforce API allowance. Uploads: two at a time
+  server-wide, one per user; each file's first bytes must match its extension (`server/filetype.js`; zip files are recognised
+  by signature and never opened), and files go to Salesforce as a binary multipart insert, not base64.
+
+Env: `SF_LOGIN_URL`, `SF_CLIENT_ID`, `SF_CLIENT_SECRET`, `ADMIN_EMAILS`, `NODE_ENV=production`, optional `ACCESS_LOG_RETENTION_DAYS`, `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_HOUR`.
 Local run (impersonating a user, without a database; refused on xhostd or with `DATABASE_URL`):
 `PORT=3456 ALLOW_DEV_USER=1 DEV_USER_EMAIL=you@gmail.com ADMIN_EMAILS=you@gmail.com npm run dev`.

@@ -83,7 +83,7 @@ export function accessLog(req, res, next) {
       }
       let kind = req.method === 'GET' ? 'read' : 'write';
       let reason = null;
-      if (status === 401 || status === 403) { kind = 'denied'; reason = res.locals.denyReason || (status === 403 ? 'forbidden' : 'not_signed_in'); }
+      if (status === 401 || status === 403 || status === 429) { kind = 'denied'; reason = res.locals.denyReason || (status === 403 ? 'forbidden' : status === 429 ? 'rate_limited' : 'not_signed_in'); }
       else if (status >= 500) kind = 'error';
       queue.push({
         ...base, at: started, kind, action, method: req.method, route: routeOf(path, q), status, reason,
