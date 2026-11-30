@@ -48,7 +48,27 @@ export async function loadCase(user, id) {
   const fields = ['Id', 'CaseNumber', 'OwnerId', 'Owner.Name', 'CreatedDate', 'LastModifiedDate', 'ClosedDate', ...EDITABLE_FIELDS, ...LOOKUP_NAMES];
   const r = await query(`SELECT ${[...new Set(fields)].join(', ')} FROM Case WHERE Id = '${id}' AND ${await scope(user)} LIMIT 1`);
   if (r.records[0]) rememberCase(r.records[0].Id, r.records[0].CaseNumber);
+  else logHidden(user, id);
   return r.records[0] || null;
+}
+
+// The user sees the same "not found" either way (so it never reveals that a Case exists); the server
+// log says why, for support: the Case does not exist, is not a request, or is outside the user's boards.
+async function logHidden(user, id) {
+  try {
+    const r = await query(`SELECT Id, CaseNumber, OwnerId, RecordType.DeveloperName FROM Case WHERE Id = '${id}' LIMIT 1`);
+    const c = r.records[0];
+    const groups = await listGroups();
+    const mine = groups.find((g) => g.id === user.groupId);
+    let reason;
+    if (!c) reason = 'no such case (deleted, merged or wrong id)';
+    else if (c.RecordType?.DeveloperName !== REQUEST_RECORD_TYPE) reason = `not a request (record type ${c.RecordType?.DeveloperName || 'none'})`;
+    else if (!mine && !canSeeAll(user)) reason = `user has no group (groupId ${user.groupId ?? 'none'})`;
+    else reason = `outside user's board: case owner ${c.OwnerId} is on "${groupOfOwner(c.OwnerId, groups)?.name || '?'}", user is in "${mine?.name || '?'}"`;
+    console.warn(`[access] hidden case ${id}${c ? ` (#${c.CaseNumber})` : ''} for ${user.email} (${user.role}): ${reason}`);
+  } catch (e) {
+    console.error('[access] hidden-case check', id, e.message);
+  }
 }
 
 const groupInfo = (g) => (g ? { id: g.id, name: g.name, kind: g.kind } : null);
