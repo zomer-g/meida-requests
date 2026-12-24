@@ -5,6 +5,7 @@
 import { renderActivity } from './activity.js'; // activity feed panel on the request page
 import { renderStudents } from './students.js'; // managers: students of their group (#/team)
 import { renderHelp } from './help.js'; // role-based help (#/help)
+import { renderTokens } from './tokens.js'; // the user's own API tokens (#/tokens)
 
 const view = document.getElementById('view');
 let me = null;
@@ -503,7 +504,7 @@ const ACTIONS = {
   create: 'יצירת בקשה', update: 'עדכון בקשה',
   user_create: 'הוספת משתמש', user_update: 'עדכון משתמש', user_upsert: 'עדכון משתמש', user_delete: 'הסרת משתמש',
   group_create: 'הוספת קבוצה', group_update: 'עדכון קבוצה', import: 'ייבוא משתמשים',
-  post: 'עדכון פעילות',
+  post: 'עדכון פעילות', token_create: 'יצירת טוקן API', token_revoke: 'ביטול טוקן API',
 };
 
 const shortValue = (v) => {
@@ -978,13 +979,13 @@ async function renderLog() {
 
 const ACCESS_KINDS = { session: 'כניסה למערכת', read: 'צפייה', write: 'שינוי', denied: 'ניסיון שנדחה', error: 'שגיאה' };
 const ACCESS_ACTIONS = {
-  sign_in: 'כניסה (התחברות חדשה)', app_open: 'פתיחת הפורטל', app_config: 'טעינת הגדרות', list_requests: 'רשימת בקשות / לוח',
+  sign_in: 'כניסה (התחברות חדשה)', api_token_first_use: 'שימוש ראשון בטוקן API', api_tokens: 'ניהול טוקנים אישיים', app_open: 'פתיחת הפורטל', app_config: 'טעינת הגדרות', list_requests: 'רשימת בקשות / לוח',
   view_request: 'צפייה בבקשה', update_request: 'עדכון בקשה', create_request: 'יצירת בקשה', view_activity: 'צפייה בעדכוני פעילות',
   post_activity: 'הוספת עדכון פעילות', download_file: 'הורדת קובץ', lookup: 'חיפוש לשדה בחירה',
   admin_users: 'ניהול משתמשים', admin_groups: 'ניהול קבוצות', admin_import: 'ייבוא משתמשים', admin_view_edit_log: 'צפייה ביומן העריכות',
   admin_view_access_log: 'צפייה ביומן הגישה', admin_other: 'ניהול', team_students: 'ניהול סטודנטים (מנהל/ת)', team_import: 'ייבוא סטודנטים (מנהל/ת)', other: 'אחר',
 };
-const DENY_REASONS = { no_access: 'אין לו/ה גישה לפורטל', admin_only: 'עמוד לאדמין בלבד', outside_board: 'בקשה מחוץ ללוח שלו/ה', forbidden: 'אין הרשאה', not_signed_in: 'לא מחובר/ת', managers_only: 'עמוד למנהלים בלבד', other_group: 'משתמש/ת מקבוצה אחרת', rate_limited: 'יותר מדי פניות בזמן קצר', upload_busy: 'העלאת קבצים תפוסה' };
+const DENY_REASONS = { no_access: 'אין לו/ה גישה לפורטל', admin_only: 'עמוד לאדמין בלבד', outside_board: 'בקשה מחוץ ללוח שלו/ה', forbidden: 'אין הרשאה', not_signed_in: 'לא מחובר/ת', managers_only: 'עמוד למנהלים בלבד', other_group: 'משתמש/ת מקבוצה אחרת', rate_limited: 'יותר מדי פניות בזמן קצר', upload_busy: 'העלאת קבצים תפוסה', browser_only: 'ניהול טוקנים באמצעות טוקן' };
 
 function uaShort(ua) {
   if (!ua) return '';
@@ -1065,7 +1066,7 @@ async function renderAccess() {
                 : ''),
               h('td', {}, a.kind === 'denied' ? DENY_REASONS[a.reason] || a.reason || 'נדחה' : a.status ? (a.status < 400 ? 'הצליח' : `שגיאה ${a.status}`) : ''),
               h('td', { class: 'hide-sm', dir: 'ltr' }, a.ip || ''),
-              h('td', { class: 'hide-sm', title: a.user_agent || '' }, uaShort(a.user_agent))))))),
+              h('td', { class: 'hide-sm', title: a.user_agent || '' }, a.session_id?.startsWith('api:') ? 'טוקן API' : uaShort(a.user_agent))))))),
           h('nav', { class: 'pager', 'aria-label': 'דפדוף בציר הזמן' },
             h('button', { class: 'button is-small', type: 'button', disabled: accessState.page === 0, onclick: () => { accessState.page--; loadTimeline(true); } }, '→ הקודם'),
             h('span', { class: 'muted' }, `עמוד ${accessState.page + 1} מתוך ${pages}`),
@@ -1132,6 +1133,7 @@ async function route(focus = true) {
     else if (hash === '#/admin/log') await renderLog();
     else if (hash === '#/admin/access') await renderAccess();
     else if (hash === '#/team') await renderStudents(view, { h, api, toast, me, boards }); // students.js
+    else if (hash === '#/tokens') await renderTokens(view, { h, api, toast, me, fmtDate, fmtDateTime, showErrors, clearErrors }); // tokens.js
     else if (hash === '#/help') renderHelp(view, { h, me }); // help.js
     else await renderList(null);
   } catch (e) {

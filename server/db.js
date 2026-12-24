@@ -89,6 +89,19 @@ export async function migrate() {
     CREATE INDEX IF NOT EXISTS access_log_email_at_idx ON access_log (email, at DESC);
     CREATE INDEX IF NOT EXISTS access_log_at_idx ON access_log (at DESC);
     CREATE UNIQUE INDEX IF NOT EXISTS access_log_session_idx ON access_log (session_id) WHERE kind = 'session';
+
+    -- Personal API tokens (tokens.js). Only a SHA-256 of the token is kept, and no role or group:
+    -- those are read from portal_users on every call, exactly as for a browser session.
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id           bigserial PRIMARY KEY,
+      email        text NOT NULL,
+      name         text NOT NULL,
+      token_hash   text NOT NULL UNIQUE,
+      created_at   timestamptz NOT NULL DEFAULT now(),
+      expires_at   timestamptz NOT NULL,
+      last_used_at timestamptz
+    );
+    CREATE INDEX IF NOT EXISTS api_tokens_email_idx ON api_tokens (email);
   `);
   const client = await pool.connect();
   try {
@@ -214,9 +227,65 @@ export async function upsertUser(u) {
   );
 }
 
+// The user's API tokens go too, so they do not come back to life if the address is added again.
 export async function deleteUser(email) {
-  if (!pool) return mem.users.delete(email);
-  await pool.query('DELETE FROM portal_users WHERE email = $1', [email]);
+  if (!pool) {
+    mem.tokens = mem.tokens.filter((t) => t.email !== email);
+    return mem.users.delete(email);
+  }
+  await pool.query('WITH t AS (DELETE FROM api_tokens WHERE email = $1) DELETE FROM portal_users WHERE email = $1', [email]);
+}
+
+// ---- API tokens ----
+
+mem.tokens = [];
+mem.tokenSeq = 0;
+const publicToken = ({ id, name, created_at, expires_at, last_used_at }) => ({ id: Number(id), name, created_at, expires_at, last_used_at });
+
+export async function insertToken({ email, name, hash, expiresAt }) {
+  if (!pool) {
+    const t = { id: ++mem.tokenSeq, email, name, token_hash: hash, created_at: new Date(), expires_at: expiresAt, last_used_at: null };
+    mem.tokens.push(t);
+    return publicToken(t);
+  }
+  const { rows } = await pool.query(
+    'INSERT INTO api_tokens (email, name, token_hash, expires_at) VALUES ($1, $2, $3, $4) RETURNING *',
+    [email, name, hash, expiresAt],
+  );
+  return publicToken(rows[0]);
+}
+
+export async function listTokens(email) {
+  if (!pool) return mem.tokens.filter((t) => t.email === email).map(publicToken).reverse();
+  const { rows } = await pool.query('SELECT * FROM api_tokens WHERE email = $1 ORDER BY id DESC', [email]);
+  return rows.map(publicToken);
+}
+
+// Deletes one of this user's own tokens → the deleted token, or null.
+export async function deleteToken(email, id) {
+  if (!pool) {
+    const t = mem.tokens.find((x) => x.email === email && x.id === id);
+    mem.tokens = mem.tokens.filter((x) => x !== t);
+    return t ? publicToken(t) : null;
+  }
+  const { rows } = await pool.query('DELETE FROM api_tokens WHERE email = $1 AND id = $2 RETURNING *', [email, id]);
+  return rows[0] ? publicToken(rows[0]) : null;
+}
+
+// The unexpired token with this hash → { id, email } or null. Notes the use, at most once a minute.
+export async function useToken(hash) {
+  if (!pool) {
+    const t = mem.tokens.find((x) => x.token_hash === hash && x.expires_at > new Date());
+    if (t) t.last_used_at = new Date();
+    return t ? { id: t.id, email: t.email } : null;
+  }
+  const { rows } = await pool.query('SELECT id, email, last_used_at FROM api_tokens WHERE token_hash = $1 AND expires_at > now()', [hash]);
+  const t = rows[0];
+  if (!t) return null;
+  if (!t.last_used_at || Date.now() - t.last_used_at > 60000) {
+    pool.query('UPDATE api_tokens SET last_used_at = now() WHERE id = $1', [t.id]).catch((e) => console.error('[tokens] last use', e.message));
+  }
+  return { id: Number(t.id), email: t.email };
 }
 
 // ---- audit log ----

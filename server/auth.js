@@ -4,7 +4,7 @@
 
 import { createHash } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { findUser } from './db.js';
+import { findUser, useToken } from './db.js';
 import { limited } from './ratelimit.js';
 
 const ISSUER = 'https://auth.xhostd.com';
@@ -34,10 +34,30 @@ function readCookie(req, name) {
   try { return decodeURIComponent(m[1]); } catch { return null; } // a malformed cookie is no cookie
 }
 
+// Personal API tokens: "Authorization: Bearer mrt_...". They only say who is calling; role and group
+// come from portal_users below, so a token can do what its owner can do now, no more and no less.
+export const TOKEN_PREFIX = 'mrt_';
+export const hashToken = (token) => createHash('sha256').update(token).digest('hex');
+
+// The bearer value, '' when it is empty, or null when the request carries none (a browser).
+function bearer(req) {
+  const m = (req.headers.authorization || '').match(/^Bearer(?:\s+(.*))?$/i);
+  return m ? (m[1] || '').trim() : null;
+}
+
+async function tokenIdentity(token) {
+  if (!/^mrt_[\w-]{43}$/.test(token)) return null;
+  const t = await useToken(hashToken(token));
+  return t && { sub: `token:${t.id}`, email: t.email, name: t.email, session: `api:${t.id}`, issuedAt: null, tokenId: t.id };
+}
+
 const DEV_SESSION = `dev-${Date.now()}`;
 
 // session: a hash prefix of the identity token (a new token = a new sign-in), for the access log.
 async function identity(req) {
+  // A request with a bearer header is judged by it alone, never by a cookie: sameOrigin relies on this.
+  const apiToken = bearer(req);
+  if (apiToken !== null) return tokenIdentity(apiToken);
   if (DEV_USER) return { sub: `dev:${DEV_USER}`, email: DEV_USER, name: DEV_USER, session: DEV_SESSION, issuedAt: null };
   const token = readCookie(req, '__Host-xhost_id');
   if (!token) return null;
@@ -67,6 +87,10 @@ async function identity(req) {
 export async function requireUser(req, res, next) {
   try {
     const who = await identity(req);
+    if (!who && bearer(req) !== null) {
+      res.set('WWW-Authenticate', 'Bearer error="invalid_token"');
+      return res.status(401).json({ error: 'invalid_token', message: 'טוקן ה-API לא תקין, בוטל או שפג תוקפו' });
+    }
     if (!who) return res.status(401).json({ error: 'not_signed_in', login_url: '/xhost-auth/login?return_to=/' });
     req.identity = who; // lets the access log attribute denied requests too
     const wait = limited(who.email);
@@ -114,9 +138,19 @@ export function requireManager(req, res, next) {
   next();
 }
 
+// Managing tokens needs a real sign-in, so a leaked token cannot issue itself a successor.
+export function requireBrowser(req, res, next) {
+  if (req.user?.tokenId) {
+    res.locals.denyReason = 'browser_only';
+    return res.status(403).json({ error: 'ניהול טוקנים אפשרי רק מתוך האתר, לא באמצעות טוקן' });
+  }
+  next();
+}
+
 // The identity cookie travels on any same-site request, so writes must come from our own pages.
+// API-token calls carry no ambient credential (identity() ignores the cookie), so they are exempt.
 export function sameOrigin(req, res, next) {
-  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  if (req.method === 'GET' || req.method === 'HEAD' || bearer(req) !== null) return next();
   const origin = req.headers.origin;
   const host = req.headers.host;
   let ok = false;

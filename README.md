@@ -30,6 +30,12 @@ and view, create and update FOI requests (Salesforce Cases, record type `בקש�
   per-user summary, a filtered timeline and CSV export at `#/admin/access`. Kept `ACCESS_LOG_RETENTION_DAYS`
   (default 365) days, cleaned daily.
 
+- Personal API tokens (`api_tokens`, `server/tokens.js`, `#/tokens`): any user can create up to 10, valid 30 to 365 days, and call
+  the same `/api` routes with `Authorization: Bearer mrt_...`. A token only identifies its owner; role and group are read
+  from `portal_users` on every call, so its permissions always equal the owner's current ones. One exception: tokens cannot
+  manage tokens (browser sign-in only). Only a SHA-256 is stored; removing a user deletes their tokens. A request with a
+  bearer header never falls back to the cookie, which is why it may skip the same-origin check.
+
 - Help pages per role at `#/help` (`public/help.js`); privacy policy at `/privacy`, accessibility statement at
   `/accessibility` (WCAG 2.1 AA / IS 5568, audit in `docs/accessibility-audit.md`).
 

@@ -11,11 +11,13 @@ import {
 import { canSeeAll, caseFilter, visibleGroups, groupOfOwner, ensureContacts } from './access.js';
 import { parsePeople, isEmail } from './csv.js';
 import { rememberCase, RETENTION_DAYS } from './accesslog.js';
+import { tokens } from './tokens.js';
 
 export const api = express.Router();
 api.use(express.json({ limit: '2mb' }));
 api.use(sameOrigin);
 api.use(requireUser);
+api.use('/me/tokens', tokens); // personal API tokens
 
 const PAGE_SIZE = 50;
 const LIST_FIELDS = [

@@ -2,8 +2,8 @@
 // Request data is never cached: /api and the sign-in (/xhost-auth) always go to the network.
 // Page files are fetched network-first, with the last copy as fallback; offline, a page opens a notice.
 
-const CACHE = 'shell-v1';
-const SHELL = ['/', '/styles.css', '/pages.css', '/app.js', '/activity.js', '/students.js', '/help.js', '/logo.png', '/offline.html'];
+const CACHE = 'shell-v2';
+const SHELL = ['/', '/styles.css', '/pages.css', '/app.js', '/activity.js', '/students.js', '/help.js', '/tokens.js', '/logo.png', '/offline.html'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -22,6 +22,7 @@ export function rememberCase(id, caseNumber) {
 // What a request was, from its method and path (the API's own routes).
 const ACTIONS = [
   ['GET', /^\/me$/, 'app_open'],
+  [null, /^\/me\/tokens/, 'api_tokens'],
   ['GET', /^\/(meta|boards)$/, 'app_config'],
   ['GET', /^\/requests$/, 'list_requests'],
   ['POST', /^\/requests$/, 'create_request'],
@@ -79,7 +80,7 @@ export function accessLog(req, res, next) {
       if (who.session && !seenSessions.has(who.session)) {
         if (seenSessions.size > 50000) seenSessions.clear();
         seenSessions.add(who.session);
-        queue.push({ ...base, at: who.issuedAt || started, kind: 'session', action: 'sign_in' });
+        queue.push({ ...base, at: who.issuedAt || started, kind: 'session', action: who.tokenId ? 'api_token_first_use' : 'sign_in' });
       }
       let kind = req.method === 'GET' ? 'read' : 'write';
       let reason = null;
