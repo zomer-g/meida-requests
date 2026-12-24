@@ -19,12 +19,13 @@
   </header>
   <main class="container doc api-doc" id="main" tabindex="-1">
     <h1>תיעוד API להזנת בקשות מידע</h1>
-    <p class="updated">גרסה 1 · עודכן לאחרונה: 12 בנובמבר 2026</p>
+    <p class="updated">גרסה 1 · עודכן לאחרונה: 24 בדצמבר 2026</p>
 
     <nav class="toc" aria-label="תוכן העניינים">
       <h2 class="toc-title">בדף הזה</h2>
       <ol>
         <li><a href="#overview">סקירה</a></li>
+        <li><a href="#personal">טוקן אישי או טוקן משותף</a></li>
         <li><a href="#auth">אימות: הטוקן המשותף</a></li>
         <li><a href="#logging">רישום ביומנים</a></li>
         <li><a href="#values">איך שולחים ערכים לשדות</a></li>
@@ -46,6 +47,22 @@
       <li><strong>מה אי אפשר:</strong> למחוק בקשות, להוסיף עדכוני פעילות או קבצים, ולנהל משתמשים וקבוצות. אלה נעשים רק בפורטל.</li>
     </ul>
     <p id="api-status" class="notice" hidden></p>
+
+    <h2 id="personal">טוקן אישי או טוקן משותף</h2>
+    <p>יש שני סוגי טוקנים, וכל אחד עובד רק בכתובות שלו:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col"></th><th scope="col">טוקן אישי</th><th scope="col">טוקן משותף (הדף הזה)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">למי</th><td>משתמשי הפורטל, לסקריפטים שלהם</td><td>מערכות חיצוניות שמזינות בקשות</td></tr>
+          <tr><th scope="row">הרשאות</th><td>בדיוק אלה של המשתמש/ת. סטודנט/ית, למשל, רק בלוח של הקליניקה</td><td>אדמין על הבקשות בכל הלוחות</td></tr>
+          <tr><th scope="row">איך מקבלים</th><td>יוצרים לבד בפורטל, בעמוד <a href="/#/tokens">טוקן API</a></td><td>מאדמין המערכת</td></tr>
+          <tr><th scope="row">כתובות</th><td><code dir="ltr">/api/...</code>, לפי הרשימה בעמוד <a href="/#/tokens">טוקן API</a></td><td><code dir="ltr">/api/v1/...</code>, לפי הדף הזה</td></tr>
+          <tr><th scope="row">איך זה נרשם ביומנים</th><td>על שם המשתמש/ת</td><td>בשם <code dir="ltr">api:&lt;שם המערכת&gt;</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>טוקן אישי מתחיל ב-<code dir="ltr">mrt_</code>. מכאן והלאה הדף עוסק בטוקן המשותף בלבד.</p>
 
     <h2 id="auth">אימות: הטוקן המשותף</h2>
     <p>כל קריאה חייבת לכלול טוקן בכותרת <code dir="ltr">Authorization</code>:</p>
