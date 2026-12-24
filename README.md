@@ -30,6 +30,13 @@ and view, create and update FOI requests (Salesforce Cases, record type `בקש�
   per-user summary, a filtered timeline and CSV export at `#/admin/access`. Kept `ACCESS_LOG_RETENTION_DAYS`
   (default 365) days, cleaned daily.
 
+- External API (`/api/v1`, `server/extapi.js`), documented at `/api-docs` (`public/api-docs.html`): other systems
+  search, read, create and update requests (every portal field, lookups by Id or by name/email) with one shared
+  token kept on the server in the `API_TOKEN` secret (comma-separated for rotation, 24+ characters; unset = API off).
+  Callers name themselves with `X-Client-Name`; every call, refused tokens included, goes to the access log as
+  `api:<name>`, and every create/update to the edit log. Acts as an admin over request Cases; never deletes.
+  20 refused tokens per IP in 10 minutes → 429.
+
 - Personal API tokens (`api_tokens`, `server/tokens.js`, `#/tokens`): any user can create up to 10, valid 30 to 365 days, and call
   the same `/api` routes with `Authorization: Bearer mrt_...`. A token only identifies its owner; role and group are read
   from `portal_users` on every call, so its permissions always equal the owner's current ones. One exception: tokens cannot
@@ -44,6 +51,6 @@ and view, create and update FOI requests (Salesforce Cases, record type `בקש�
   server-wide, one per user; each file's first bytes must match its extension (`server/filetype.js`; zip files are recognised
   by signature and never opened), and files go to Salesforce as a binary multipart insert, not base64.
 
-Env: `SF_LOGIN_URL`, `SF_CLIENT_ID`, `SF_CLIENT_SECRET`, `ADMIN_EMAILS`, `NODE_ENV=production`, optional `ACCESS_LOG_RETENTION_DAYS`, `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_HOUR`.
+Env: `SF_LOGIN_URL`, `SF_CLIENT_ID`, `SF_CLIENT_SECRET`, `ADMIN_EMAILS`, `NODE_ENV=production`, optional `ACCESS_LOG_RETENTION_DAYS`, `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_HOUR`, `API_TOKEN` (secret).
 Local run (impersonating a user, without a database; refused on xhostd or with `DATABASE_URL`):
 `PORT=3456 ALLOW_DEV_USER=1 DEV_USER_EMAIL=you@gmail.com ADMIN_EMAILS=you@gmail.com npm run dev`.

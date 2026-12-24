@@ -38,7 +38,7 @@ before(async () => {
   await new Promise((r) => { fake.listen(0, '127.0.0.1', r); });
   for (const k of ['DATABASE_URL', 'XHOSTD_HOSTNAME', 'XHOSTD_HTTP_PORT', 'XHOST_HTTP_PORT', 'NODE_ENV']) delete process.env[k];
   Object.assign(process.env, {
-    PORT: String(PORT), SF_LOGIN_URL: `http://127.0.0.1:${fake.address().port}`, SF_CLIENT_ID: 'x', SF_CLIENT_SECRET: 'x',
+    PORT: String(PORT), SF_LOGIN_URL: `http://127.0.0.1:${fake.address().port}`, SF_CLIENT_ID: 'x', SF_CLIENT_SECRET: 'x', API_TOKEN: 'shared-token-for-tests-only-1234',
     ALLOW_DEV_USER: '1', DEV_USER_EMAIL: 'admin@test', ADMIN_EMAILS: 'admin@test', // requests without a token are this admin's browser
   });
   db = await import('../server/db.js');
@@ -129,4 +129,12 @@ test('tokens are managed from the browser only, and each user has only their own
   assert.equal((await call(null, `/me/tokens/${other.id}`, { method: 'DELETE', headers: origin })).status, 404);
   assert.equal((await call(null, `/me/tokens/${info.id}`, { method: 'DELETE', headers: origin })).status, 200);
   assert.equal((await call(token, '/me')).status, 401);
+});
+
+test('personal tokens and the shared /api/v1 token do not open each other\'s API', async () => {
+  const t = await tokenFor('split@test', 'student', 2);
+  assert.equal((await call(t, '/v1/ping')).status, 401);
+  assert.equal((await call(t, `/v1/requests/${CASE_B}`)).status, 401);
+  assert.equal((await call('shared-token-for-tests-only-1234', '/v1/ping')).status, 200);
+  assert.equal((await call('shared-token-for-tests-only-1234', '/me')).status, 401);
 });
